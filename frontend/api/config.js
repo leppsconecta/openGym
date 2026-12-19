@@ -3,7 +3,8 @@ export default function handler(req, res) {
     default_lang: 'pt-BR',
     allow_guest: true,
     invite_only: false,
-    signed_in: true,
+    signed_in: false,
+    password_login: true,
     gzip_body: false,
   })
 }
