@@ -4,37 +4,41 @@ import { useUI } from '../store/useUI.js'
 import BrandLogo from '../components/BrandLogo.jsx'
 import LanguageChip from '../components/LanguageChip.jsx'
 import { Button } from '../components/ui.jsx'
-import { askAddDeviceData } from '../sheets.jsx'
 
-// Tela inicial limpa (Lepps Conecta): só e-mail e senha.
+// Tela inicial limpa (Lepps Conecta): login comum com e-mail e senha,
+// guardado só neste navegador, sem banco de dados.
+const CHAVE = 'gym_local_users'
+
+async function resumo(texto) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto))
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('')
+}
+
 export default function Login() {
-  const { setUser, adoptProfile, setGuest } = useStore()
+  const { setGuest } = useStore()
   const [criando, setCriando] = useState(false)
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
   const [erro, setErro] = useState('')
-  const [ocupado, setOcupado] = useState(false)
 
   const enviar = async e => {
     e.preventDefault()
     setErro('')
-    setOcupado(true)
-    try {
-      const r = await fetch(criando ? '/api/register/password' : '/api/login/password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), password: senha }),
-      })
-      const data = await r.json().catch(() => ({}))
-      if (!r.ok) throw new Error(data.error || 'Não foi possível entrar.')
-      setUser(data.user, { adopt: true })
-      await adoptProfile(askAddDeviceData)
-      useUI.getState().toast(criando ? 'Conta criada. Bem-vindo!' : `Bem-vindo de volta, ${data.user.name}`)
-    } catch (err) {
-      setErro(err.message)
-    } finally {
-      setOcupado(false)
+    const mail = email.trim().toLowerCase()
+    if (!mail.includes('@')) return setErro('Informe um e-mail válido.')
+    if (senha.length < 6) return setErro('A senha precisa de pelo menos 6 caracteres.')
+    const usuarios = JSON.parse(localStorage.getItem(CHAVE) || '{}')
+    const hash = await resumo(`${mail}:${senha}`)
+    if (criando) {
+      if (usuarios[mail]) return setErro('Esse e-mail já tem conta. Faça login.')
+      usuarios[mail] = hash
+      localStorage.setItem(CHAVE, JSON.stringify(usuarios))
+    } else if (usuarios[mail] !== hash) {
+      return setErro('E-mail ou senha incorretos. Se ainda não tem conta, crie uma.')
     }
+    localStorage.setItem('gym_local_email', mail)
+    setGuest(true)
+    useUI.getState().toast(criando ? 'Conta criada. Bem-vindo!' : 'Bem-vindo de volta!')
   }
 
   return (
@@ -50,34 +54,13 @@ export default function Login() {
         Seus treinos. Seus pesos. Seu perfil.
       </div>
       <form onSubmit={enviar} style={{ display: 'flex', flexDirection: 'column', gap: 10, textAlign: 'start' }}>
-        <input
-          className="input"
-          type="email"
-          name="email"
-          autoComplete="email"
-          placeholder="Seu e-mail"
-          value={email}
-          onChange={e => setEmail(e.target.value)}
-          required
-        />
-        <input
-          className="input"
-          type="password"
-          name="password"
-          autoComplete={criando ? 'new-password' : 'current-password'}
-          placeholder="Sua senha"
-          value={senha}
-          onChange={e => setSenha(e.target.value)}
-          required
-        />
-        {erro && (
-          <div className="card small" role="alert" style={{ color: 'var(--red)' }}>
-            {erro}
-          </div>
-        )}
-        <Button type="submit" variant="primary" disabled={ocupado}>
-          {ocupado ? 'Aguarde…' : criando ? 'Criar conta' : 'Entrar'}
-        </Button>
+        <input className="input" type="email" name="email" autoComplete="email" placeholder="Seu e-mail"
+          value={email} onChange={e => setEmail(e.target.value)} required />
+        <input className="input" type="password" name="password"
+          autoComplete={criando ? 'new-password' : 'current-password'} placeholder="Sua senha"
+          value={senha} onChange={e => setSenha(e.target.value)} required />
+        {erro && <div className="card small" role="alert" style={{ color: 'var(--red)' }}>{erro}</div>}
+        <Button type="submit" variant="primary">{criando ? 'Criar conta' : 'Entrar'}</Button>
       </form>
       <div style={{ height: 14 }} />
       <Button variant="ghost" className="dim" onClick={() => { setCriando(!criando); setErro('') }}>
